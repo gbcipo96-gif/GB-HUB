@@ -1,0 +1,619 @@
+--====================================================================
+-- GB HUB v5 - SCRIPT NOVO E SEPARADO
+-- Painel Grande | Silent Aim | Lock | Wallbang | ESP | Anti-Ragdoll
+-- X fecha → bolinha separada → clica reabre
+--====================================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local Camera = Workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+--====================================================================
+-- CONFIG
+--====================================================================
+local Config = {
+    SilentAim = false,
+    AimbotLock = false,
+    ESP = false,
+    Wallbang = false,
+    AntiRagdoll = false,
+    MostrarArmas = true,
+    FOV = 300,
+    Smooth = 0.35,
+    FireRate = 0.1,
+    IgnoreList = {},
+}
+
+--====================================================================
+-- GUI GRANDE GB HUB
+--====================================================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "GB_HUB"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = game:GetService("CoreGui")
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 620, 0, 520)
+MainFrame.Position = UDim2.new(0.5, -310, 0.5, -260)
+MainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 12)
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Color = Color3.fromRGB(0, 200, 255)
+Stroke.Thickness = 1.5
+Stroke.Parent = MainFrame
+
+-- Barra de título
+local TitleBar = Instance.new("Frame")
+TitleBar.Size = UDim2.new(1, 0, 0, 48)
+TitleBar.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+TitleBar.BorderSizePixel = 0
+TitleBar.Parent = MainFrame
+Instance.new("UICorner", TitleBar).CornerRadius = UDim.new(0, 12)
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -70, 1, 0)
+TitleLabel.Position = UDim2.new(0, 18, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "GB HUB"
+TitleLabel.TextColor3 = Color3.fromRGB(0, 200, 255)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 24
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TitleBar
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 36, 0, 36)
+CloseBtn.Position = UDim2.new(1, -46, 0, 6)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(220, 50, 50)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 17
+CloseBtn.BorderSizePixel = 0
+CloseBtn.Parent = TitleBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 8)
+
+-- Bolinha separada
+local Bubble = Instance.new("TextButton")
+Bubble.Size = UDim2.new(0, 68, 0, 68)
+Bubble.Position = UDim2.new(0, 20, 0.5, -34)
+Bubble.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+Bubble.Text = "GB\nHUB"
+Bubble.TextColor3 = Color3.fromRGB(0, 200, 255)
+Bubble.Font = Enum.Font.GothamBold
+Bubble.TextSize = 13
+Bubble.BorderSizePixel = 0
+Bubble.Visible = false
+Bubble.Active = true
+Bubble.Draggable = true
+Bubble.Parent = ScreenGui
+Instance.new("UICorner", Bubble).CornerRadius = UDim.new(1, 0)
+
+local BubbleStroke = Instance.new("UIStroke")
+BubbleStroke.Color = Color3.fromRGB(0, 200, 255)
+BubbleStroke.Thickness = 1.5
+BubbleStroke.Parent = Bubble
+
+CloseBtn.MouseButton1Click:Connect(function()
+    MainFrame.Visible = false
+    Bubble.Visible = true
+end)
+Bubble.MouseButton1Click:Connect(function()
+    MainFrame.Visible = true
+    Bubble.Visible = false
+end)
+
+-- Abas
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, -24, 0, 38)
+TabBar.Position = UDim2.new(0, 12, 0, 58)
+TabBar.BackgroundTransparency = 1
+TabBar.Parent = MainFrame
+
+local TabList = Instance.new("UIListLayout")
+TabList.FillDirection = Enum.FillDirection.Horizontal
+TabList.Padding = UDim.new(0, 6)
+TabList.Parent = TabBar
+
+local TabContainer = Instance.new("Frame")
+TabContainer.Size = UDim2.new(1, -24, 1, -112)
+TabContainer.Position = UDim2.new(0, 12, 0, 102)
+TabContainer.BackgroundTransparency = 1
+TabContainer.Parent = MainFrame
+
+local TabPages = {}
+
+local function CreateTab(name)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 130, 1, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    btn.Text = name
+    btn.TextColor3 = Color3.fromRGB(200, 200, 200)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 14
+    btn.BorderSizePixel = 0
+    btn.Parent = TabBar
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+    local page = Instance.new("Frame")
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.Visible = false
+    page.Parent = TabContainer
+
+    local pageList = Instance.new("UIListLayout")
+    pageList.Padding = UDim.new(0, 8)
+    pageList.Parent = page
+
+    TabPages[name] = {btn = btn, page = page}
+
+    btn.MouseButton1Click:Connect(function()
+        for _, t in pairs(TabPages) do
+            t.page.Visible = false
+            t.btn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+            t.btn.TextColor3 = Color3.fromRGB(200, 200, 200)
+        end
+        page.Visible = true
+        btn.BackgroundColor3 = Color3.fromRGB(0, 150, 200)
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    end)
+    return page
+end
+
+-- Controles
+local function CreateToggle(parent, name, default, cb)
+    local Btn = Instance.new("TextButton")
+    Btn.Size = UDim2.new(1, 0, 0, 38)
+    Btn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    Btn.Text = "  " .. name .. ": " .. (default and "ON" or "OFF")
+    Btn.TextColor3 = default and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(255, 80, 80)
+    Btn.Font = Enum.Font.Gotham
+    Btn.TextSize = 14
+    Btn.TextXAlignment = Enum.TextXAlignment.Left
+    Btn.BorderSizePixel = 0
+    Btn.Parent = parent
+    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6)
+    local s = default
+    Btn.MouseButton1Click:Connect(function()
+        s = not s
+        Btn.Text = "  " .. name .. ": " .. (s and "ON" or "OFF")
+        Btn.TextColor3 = s and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(255, 80, 80)
+        cb(s)
+    end)
+end
+
+local function CreateSlider(parent, name, min, max, default, cb)
+    local F = Instance.new("Frame")
+    F.Size = UDim2.new(1, 0, 0, 58)
+    F.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    F.BorderSizePixel = 0
+    F.Parent = parent
+    Instance.new("UICorner", F).CornerRadius = UDim.new(0, 6)
+
+    local L = Instance.new("TextLabel")
+    L.Size = UDim2.new(1, -20, 0, 24)
+    L.Position = UDim2.new(0, 10, 0, 4)
+    L.BackgroundTransparency = 1
+    L.Text = name .. ": " .. default
+    L.TextColor3 = Color3.fromRGB(255, 255, 255)
+    L.Font = Enum.Font.Gotham
+    L.TextSize = 14
+    L.TextXAlignment = Enum.TextXAlignment.Left
+    L.Parent = F
+
+    local B = Instance.new("Frame")
+    B.Size = UDim2.new(1, -20, 0, 8)
+    B.Position = UDim2.new(0, 10, 0, 38)
+    B.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+    B.BorderSizePixel = 0
+    B.Parent = F
+    Instance.new("UICorner", B).CornerRadius = UDim.new(1, 0)
+
+    local Fill = Instance.new("Frame")
+    Fill.Size = UDim2.new((default - min)/(max - min), 0, 1, 0)
+    Fill.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
+    Fill.BorderSizePixel = 0
+    Fill.Parent = B
+    Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
+
+    local drag = false
+    local function upd(inp)
+        local p = math.clamp((inp.Position.X - B.AbsolutePosition.X) / B.AbsoluteSize.X, 0, 1)
+        local v = math.floor(min + (max - min) * p)
+        Fill.Size = UDim2.new(p, 0, 1, 0)
+        L.Text = name .. ": " .. v
+        cb(v)
+    end
+    B.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then drag = true; upd(i) end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if drag and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then upd(i) end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then drag = false end
+    end)
+end
+
+local function CreateTextBox(parent, placeholder, cb)
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, 0, 0, 36)
+    box.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    box.PlaceholderText = placeholder
+    box.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
+    box.Text = ""
+    box.TextColor3 = Color3.fromRGB(255, 255, 255)
+    box.Font = Enum.Font.Gotham
+    box.TextSize = 13
+    box.BorderSizePixel = 0
+    box.ClearTextOnFocus = false
+    box.Parent = parent
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+    box.FocusLost:Connect(function(enter)
+        if enter and box.Text ~= "" then cb(box.Text); box.Text = "" end
+    end)
+end
+
+local function CreateButton(parent, name, cb, cor)
+    local Btn = Instance.new("TextButton")
+    Btn.Size = UDim2.new(1, 0, 0, 36)
+    Btn.BackgroundColor3 = cor or Color3.fromRGB(0, 150, 200)
+    Btn.Text = name
+    Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Btn.Font = Enum.Font.GothamBold
+    Btn.TextSize = 13
+    Btn.BorderSizePixel = 0
+    Btn.Parent = parent
+    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6)
+    Btn.MouseButton1Click:Connect(cb)
+end
+
+--====================================================================
+-- ABA 1: AIMBOT
+--====================================================================
+local TabAim = CreateTab("Aimbot")
+CreateToggle(TabAim, "Silent Aim", false, function(v) Config.SilentAim = v end)
+CreateToggle(TabAim, "Aimbot Lock (Gruda)", false, function(v) Config.AimbotLock = v end)
+CreateToggle(TabAim, "Wallbang (Atravessa Parede)", false, function(v) Config.Wallbang = v end)
+CreateSlider(TabAim, "FOV", 0, 500, 300, function(v) Config.FOV = v end)
+CreateSlider(TabAim, "Smooth (Suavidade)", 1, 100, 35, function(v) Config.Smooth = v/100 end)
+
+--====================================================================
+-- ABA 2: VISUAL (ESP)
+--====================================================================
+local TabVisual = CreateTab("ESP")
+CreateToggle(TabVisual, "ESP Completo", false, function(v) Config.ESP = v; toggleESP(v) end)
+CreateToggle(TabVisual, "Mostrar Armas", true, function(v) Config.MostrarArmas = v end)
+
+--====================================================================
+-- ABA 3: MISC
+--====================================================================
+local TabMisc = CreateTab("Misc")
+CreateToggle(TabMisc, "Anti-Ragdoll", false, function(v) Config.AntiRagdoll = v end)
+
+--====================================================================
+-- ABA 4: IGNORADOS
+--====================================================================
+local TabIgnore = CreateTab("Ignorados")
+local IgnoreCountLabel = Instance.new("TextLabel")
+IgnoreCountLabel.Size = UDim2.new(1, 0, 0, 24)
+IgnoreCountLabel.BackgroundTransparency = 1
+IgnoreCountLabel.Text = "Lista: 0 jogadores"
+IgnoreCountLabel.TextColor3 = Color3.fromRGB(0, 200, 255)
+IgnoreCountLabel.Font = Enum.Font.Gotham
+IgnoreCountLabel.TextSize = 13
+IgnoreCountLabel.TextXAlignment = Enum.TextXAlignment.Left
+IgnoreCountLabel.Parent = TabIgnore
+
+local function updateIgnoreLabel()
+    local n = 0
+    for _ in pairs(Config.IgnoreList) do n = n + 1 end
+    IgnoreCountLabel.Text = "Lista: " .. n .. " jogadores"
+end
+
+CreateTextBox(TabIgnore, "Digite o nome do jogador...", function(nome)
+    Config.IgnoreList[nome] = true
+    updateIgnoreLabel()
+end)
+
+local ignoreListFrame = Instance.new("ScrollingFrame")
+ignoreListFrame.Size = UDim2.new(1, 0, 0, 200)
+ignoreListFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+ignoreListFrame.BorderSizePixel = 0
+ignoreListFrame.ScrollBarThickness = 6
+ignoreListFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+ignoreListFrame.Parent = TabIgnore
+Instance.new("UICorner", ignoreListFrame).CornerRadius = UDim.new(0, 6)
+
+local ignoreListLayout = Instance.new("UIListLayout")
+ignoreListLayout.Padding = UDim.new(0, 4)
+ignoreListLayout.Parent = ignoreListFrame
+
+local function rebuildIgnoreList()
+    for _, c in pairs(ignoreListFrame:GetChildren()) do
+        if c:IsA("TextButton") then c:Destroy() end
+    end
+    for nome in pairs(Config.IgnoreList) do
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -8, 0, 30)
+        btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+        btn.Text = "  " .. nome .. "  [Remover]"
+        btn.TextColor3 = Color3.fromRGB(255, 100, 100)
+        btn.Font = Enum.Font.Gotham
+        btn.TextSize = 12
+        btn.TextXAlignment = Enum.TextXAlignment.Left
+        btn.BorderSizePixel = 0
+        btn.Parent = ignoreListFrame
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+        btn.MouseButton1Click:Connect(function()
+            Config.IgnoreList[nome] = nil
+            btn:Destroy()
+            updateIgnoreLabel()
+        end)
+    end
+    ignoreListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        ignoreListFrame.CanvasSize = UDim2.new(0, 0, 0, ignoreListLayout.AbsoluteContentSize.Y + 8)
+    end)
+    ignoreListFrame.CanvasSize = UDim2.new(0, 0, 0, ignoreListLayout.AbsoluteContentSize.Y + 8)
+end
+
+CreateButton(TabIgnore, "Limpar Lista", function()
+    Config.IgnoreList = {}
+    updateIgnoreLabel()
+    for _, c in pairs(ignoreListFrame:GetChildren()) do
+        if c:IsA("TextButton") then c:Destroy() end
+    end
+end, Color3.fromRGB(180, 50, 50))
+
+-- Abre primeira aba
+TabPages["Aimbot"].btn:Fire("MouseButton1Click")
+
+--====================================================================
+-- AIMBOT LÓGICA
+--====================================================================
+local function isIgnorado(plr)
+    return Config.IgnoreList[plr.Name] == true
+end
+
+local function getAlvo()
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
+    local center = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+    local melhor, melhorD = nil, Config.FOV
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and not isIgnorado(plr) then
+            local head = plr.Character and plr.Character:FindFirstChild("Head")
+            local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+            if head and hum and hum.Health > 0 then
+                local sp = Camera:WorldToViewportPoint(head.Position)
+                local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                if d < melhorD then
+                    melhorD = d
+                    melhor = {head = head, plr = plr, hum = hum}
+                end
+            end
+        end
+    end
+    return melhor
+end
+
+-- Hook Silent Aim (redireciona tiros para o alvo)
+local OldNamecall
+OldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+    local method = getnamecallmethod()
+    if (method == "FireServer" or method == "InvokeServer") and Config.SilentAim then
+        local alvo = getAlvo()
+        if alvo then
+            local args = {...}
+            for i, v in pairs(args) do
+                if typeof(v) == "Vector3" or typeof(v) == "CFrame" then
+                    args[i] = alvo.head.Position
+                elseif typeof(v) == "Instance" and v:IsA("BasePart") then
+                    args[i] = alvo.head
+                end
+            end
+            return OldNamecall(self, unpack(args))
+        end
+    end
+    return OldNamecall(self, ...)
+end)
+
+-- Auto-shoot
+local ultimoTiro = 0
+local function autoAtirar(alvo)
+    if not alvo then return end
+    if tick() - ultimoTiro < Config.FireRate then return end
+    ultimoTiro = tick()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local tool = char:FindFirstChildOfClass("Tool")
+    if not tool then return end
+    pcall(function() tool:Activate() end)
+    for _, obj in pairs(tool:GetDescendants()) do
+        if obj:IsA("RemoteEvent") then
+            local n = obj.Name:lower()
+            if n:find("fire") or n:find("shoot") or n:find("attack") then
+                pcall(function() obj:FireServer(alvo.head.Position, alvo.head) end)
+            end
+        end
+    end
+end
+
+-- Loop aimbot
+RunService.RenderStepped:Connect(function()
+    if Config.AimbotLock then
+        local alvo = getAlvo()
+        if alvo then
+            Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, alvo.head.Position), Config.Smooth)
+            pcall(autoAtirar, alvo)
+        end
+    end
+end)
+
+--====================================================================
+-- WALLBANG
+--====================================================================
+if Config.Wallbang then
+    RunService.Heartbeat:Connect(function()
+        if not Config.Wallbang then return end
+        local char = LocalPlayer.Character
+        if char then
+            for _, part in pairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                end
+            end
+        end
+    end)
+end
+
+--====================================================================
+-- ANTI-RAGDOLL
+--====================================================================
+RunService.Heartbeat:Connect(function()
+    if not Config.AntiRagdoll then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum and hum.PlatformStand then
+        hum.PlatformStand = false
+    end
+    for _, v in pairs(char:GetDescendants()) do
+        if v:IsA("BallSocketConstraint") then v.Enabled = false end
+    end
+end)
+
+--====================================================================
+-- ESP COMPLETO
+--====================================================================
+local ESPObjects = {}
+
+local function createESP(plr)
+    if plr == LocalPlayer or ESPObjects[plr] then return end
+    local box = Drawing.new("Square")
+    box.Thickness = 1.5
+    box.Color = Color3.fromRGB(0, 255, 120)
+    box.Filled = false
+    box.Visible = false
+
+    local nameTag = Drawing.new("Text")
+    nameTag.Size = 14
+    nameTag.Color = Color3.fromRGB(255, 255, 255)
+    nameTag.Center = true
+    nameTag.Outline = true
+    nameTag.Visible = false
+
+    local hpTag = Drawing.new("Text")
+    hpTag.Size = 13
+    hpTag.Color = Color3.fromRGB(255, 80, 80)
+    hpTag.Center = true
+    hpTag.Outline = true
+    hpTag.Visible = false
+
+    local distTag = Drawing.new("Text")
+    distTag.Size = 12
+    distTag.Color = Color3.fromRGB(0, 200, 255)
+    distTag.Center = true
+    distTag.Outline = true
+    distTag.Visible = false
+
+    local weaponTag = Drawing.new("Text")
+    weaponTag.Size = 12
+    weaponTag.Color = Color3.fromRGB(255, 200, 50)
+    weaponTag.Center = true
+    weaponTag.Outline = true
+    weaponTag.Visible = false
+
+    local dot = Drawing.new("Circle")
+    dot.Thickness = 2
+    dot.Radius = 4
+    dot.Color = Color3.fromRGB(255, 50, 50)
+    dot.Filled = true
+    dot.Visible = false
+
+    ESPObjects[plr] = {box=box, nameTag=nameTag, hpTag=hpTag, distTag=distTag, weaponTag=weaponTag, dot=dot}
+end
+
+local function removeESP(plr)
+    if ESPObjects[plr] then
+        for _, o in pairs(ESPObjects[plr]) do o:Remove() end
+        ESPObjects[plr] = nil
+    end
+end
+
+function toggleESP(state)
+    if not state then
+        for plr in pairs(ESPObjects) do removeESP(plr) end
+        ESPObjects = {}
+    else
+        for _, plr in pairs(Players:GetPlayers()) do createESP(plr) end
+    end
+end
+
+Players.PlayerAdded:Connect(function(p) if Config.ESP then createESP(p) end end)
+Players.PlayerRemoving:Connect(function(p) removeESP(p) end)
+
+RunService.RenderStepped:Connect(function()
+    if not Config.ESP then return end
+    local myChar = LocalPlayer.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    for plr, obj in pairs(ESPObjects) do
+        if plr.Character then
+            local head = plr.Character:FindFirstChild("Head")
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            if head and hrp and hum and hum.Health > 0 and myRoot then
+                local dist = (myRoot.Position - hrp.Position).Magnitude
+                local headPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+                local rootPos = Camera:WorldToViewportPoint(hrp.Position - Vector3.new(0,3,0))
+                local height = math.abs(headPos.Y - rootPos.Y)
+                local width = math.max(height / 1.8, 8)
+
+                obj.box.Size = Vector2.new(width, math.max(height, 10))
+                obj.box.Position = Vector2.new(headPos.X - width/2, headPos.Y)
+                obj.box.Visible = true
+                obj.box.Color = onScreen and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(255, 200, 0)
+
+                obj.nameTag.Text = plr.Name
+                obj.nameTag.Position = Vector2.new(headPos.X, headPos.Y - 18)
+                obj.nameTag.Visible = true
+
+                obj.hpTag.Text = "HP: " .. math.floor(hum.Health) .. "/" .. math.floor(hum.MaxHealth)
+                obj.hpTag.Position = Vector2.new(headPos.X, headPos.Y + math.max(height,10) + 4)
+                obj.hpTag.Visible = true
+
+                obj.distTag.Text = string.format("[%d m]", dist)
+                obj.distTag.Position = Vector2.new(headPos.X, headPos.Y + math.max(height,10) + 20)
+                obj.distTag.Visible = true
+
+                if Config.MostrarArmas then
+                    local tool = plr.Character:FindFirstChildOfClass("Tool")
+                    obj.weaponTag.Text = tool and ("[" .. tool.Name .. "]") or ""
+                    obj.weaponTag.Position = Vector2.new(headPos.X, headPos.Y - 34)
+                    obj.weaponTag.Visible = tool ~= nil
+                else
+                    obj.weaponTag.Visible = false
+                end
+
+                obj.dot.Position = Vector2.new(headPos.X, headPos.Y)
+                obj.dot.Visible = true
+            else
+                for _, o in pairs(obj) do o.Visible = false end
+            end
+        end
+    end
+end)
+
+--====================================================================
+print("[GB HUB v5] Carregado com sucesso!")
