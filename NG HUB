@@ -1,0 +1,491 @@
+-- WrenchHub.lua | Luau | Xeno / Delta | Roblox (API publica, sem offsets)
+
+local function report(msg)
+    warn("[WrenchHub] " .. tostring(msg))
+    pcall(function()
+        local g = Instance.new("ScreenGui")
+        g.Name = "WrenchErr"
+        g.ResetOnSpawn = false
+        g.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+        local t = Instance.new("TextLabel", g)
+        t.Size = UDim2.new(1, -20, 0, 160)
+        t.Position = UDim2.fromOffset(10, 10)
+        t.TextWrapped = true
+        t.TextSize = 14
+        t.TextColor3 = Color3.new(1, 1, 1)
+        t.BackgroundColor3 = Color3.fromRGB(120, 20, 40)
+        t.Text = tostring(msg)
+    end)
+end
+
+local ok, err = xpcall(function()
+
+local Players    = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS        = game:GetService("UserInputService")
+local LP         = Players.LocalPlayer
+local Camera     = workspace.CurrentCamera
+
+if getgenv and getgenv().WrenchHub then pcall(getgenv().WrenchHub) end
+
+local conns = {}
+local function bind(sig, fn)
+    local c = sig:Connect(fn)
+    conns[#conns + 1] = c
+    return c
+end
+
+local S = {
+    fly = false,    flySpeed = 100,                    -- 0..300
+    noclip = false, noclipSpeed = 50,                  -- 0..150
+    esp = false, espBox = true, espLine = true, espName = true, espDist = 2000, -- 0..10000
+    aim = false, aimFov = 200, aimWall = true,         -- 0..1000 (pixels)
+    ignore = {}, pull = {}, pullDist = 5,
+}
+
+---------------------------------------------------------------- helpers
+local function myParts()
+    local c = LP.Character
+    if not c then return end
+    local hum  = c:FindFirstChildOfClass("Humanoid")
+    local root = c:FindFirstChild("HumanoidRootPart")
+    if hum and root and hum.Health > 0 then return c, hum, root end
+end
+
+local function new(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+local function corner(o, r) new("UICorner", { CornerRadius = UDim.new(0, r or 8) }, o) end
+local function isPress(i)
+    return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+end
+local function isMove(i)
+    return i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch
+end
+
+---------------------------------------------------------------- GUI root
+local gui = new("ScreenGui", { Name = "WrenchHub", ResetOnSpawn = false, IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, nil)
+local okParent = pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
+if not okParent or not gui.Parent then gui.Parent = LP:WaitForChild("PlayerGui") end
+
+local espLayer = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 1, Active = false }, gui)
+local fovRing  = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+    BackgroundTransparency = 1, Visible = false, ZIndex = 2 }, gui)
+corner(fovRing, 1000)
+new("UIStroke", { Thickness = 1.5, Color = Color3.fromRGB(255, 105, 180) }, fovRing)
+
+local C = {
+    bg = Color3.fromRGB(24, 20, 34), side = Color3.fromRGB(32, 27, 46), row = Color3.fromRGB(40, 34, 58),
+    off = Color3.fromRGB(70, 62, 92), accent = Color3.fromRGB(255, 105, 180), text = Color3.fromRGB(240, 235, 250),
+    bar = Color3.fromRGB(60, 52, 84),
+}
+
+local vp = Camera.ViewportSize
+local W, H = math.min(620, vp.X - 20), math.min(420, vp.Y - 20)
+local win = new("Frame", { Size = UDim2.fromOffset(W, H), Position = UDim2.fromOffset((vp.X - W) / 2, (vp.Y - H) / 2),
+    BackgroundColor3 = C.bg, BorderSizePixel = 0, ZIndex = 10, Active = true }, gui)
+corner(win, 12)
+
+local title = new("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = C.side, BorderSizePixel = 0 }, win)
+corner(title, 12)
+new("TextLabel", { Size = UDim2.new(1, -100, 1, 0), Position = UDim2.fromOffset(14, 0), BackgroundTransparency = 1,
+    Text = "Wrench Hub", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C.accent,
+    Font = Enum.Font.GothamBold, TextSize = 16 }, title)
+local btnMin = new("TextButton", { Size = UDim2.fromOffset(32, 26), Position = UDim2.new(1, -78, 0.5, -13), Text = "-",
+    BackgroundColor3 = C.off, TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 18 }, title)
+local btnClose = new("TextButton", { Size = UDim2.fromOffset(32, 26), Position = UDim2.new(1, -40, 0.5, -13), Text = "X",
+    BackgroundColor3 = Color3.fromRGB(200, 60, 90), TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 14 }, title)
+corner(btnMin, 6)
+corner(btnClose, 6)
+
+local body = new("Frame", { Size = UDim2.new(1, 0, 1, -38), Position = UDim2.fromOffset(0, 38), BackgroundTransparency = 1 }, win)
+local side = new("Frame", { Size = UDim2.new(0, 120, 1, -8), Position = UDim2.fromOffset(6, 4),
+    BackgroundColor3 = C.side, BorderSizePixel = 0 }, body)
+corner(side, 10)
+new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }, side)
+new("UIPadding", { PaddingTop = UDim.new(0, 8) }, side)
+local content = new("Frame", { Size = UDim2.new(1, -140, 1, -8), Position = UDim2.fromOffset(132, 4),
+    BackgroundTransparency = 1 }, body)
+
+-- botao flutuante para mostrar/esconder o painel (celular)
+local fab = new("TextButton", { Size = UDim2.fromOffset(44, 44), Position = UDim2.new(0, 10, 0.5, -22),
+    BackgroundColor3 = C.accent, Text = "W", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold,
+    TextSize = 20, ZIndex = 20 }, gui)
+corner(fab, 22)
+fab.MouseButton1Click:Connect(function() win.Visible = not win.Visible end)
+
+-- arrastar a janela (mouse e toque)
+do
+    local dragging, dStart, pStart
+    bind(title.InputBegan, function(i)
+        if isPress(i) then dragging, dStart, pStart = true, i.Position, win.Position end
+    end)
+    bind(UIS.InputChanged, function(i)
+        if dragging and isMove(i) then
+            local d = i.Position - dStart
+            win.Position = UDim2.new(pStart.X.Scale, pStart.X.Offset + d.X, pStart.Y.Scale, pStart.Y.Offset + d.Y)
+        end
+    end)
+    bind(UIS.InputEnded, function(i) if isPress(i) then dragging = false end end)
+end
+
+local collapsed = false
+btnMin.MouseButton1Click:Connect(function()
+    collapsed = not collapsed
+    body.Visible = not collapsed
+    win.Size = collapsed and UDim2.fromOffset(W, 38) or UDim2.fromOffset(W, H)
+end)
+bind(UIS.InputBegan, function(i, gp)
+    if not gp and i.KeyCode == Enum.KeyCode.RightShift then win.Visible = not win.Visible end
+end)
+
+---------------------------------------------------------------- abas e widgets
+local pages, tabBtns = {}, {}
+local function selectTab(name)
+    for n, p in pairs(pages) do p.Visible = (n == name) end
+    for n, b in pairs(tabBtns) do b.BackgroundColor3 = (n == name) and C.accent or C.row end
+end
+local function addTab(name)
+    local b = new("TextButton", { Size = UDim2.new(1, -12, 0, 36), BackgroundColor3 = C.row, Text = name,
+        TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 14 }, side)
+    corner(b, 8)
+    local p = new("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+        ScrollBarThickness = 4, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
+        Visible = false }, content)
+    new("UIListLayout", { Padding = UDim.new(0, 6) }, p)
+    new("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingLeft = UDim.new(0, 2) }, p)
+    pages[name], tabBtns[name] = p, b
+    b.MouseButton1Click:Connect(function() selectTab(name) end)
+    return p
+end
+
+local function toggle(page, label, key, onChange)
+    local row = new("Frame", { Size = UDim2.new(1, -10, 0, 38), BackgroundColor3 = C.row }, page)
+    corner(row)
+    new("TextLabel", { Size = UDim2.new(1, -80, 1, 0), Position = UDim2.fromOffset(10, 0), BackgroundTransparency = 1,
+        Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C.text, Font = Enum.Font.Gotham,
+        TextSize = 14 }, row)
+    local b = new("TextButton", { Size = UDim2.fromOffset(56, 24), Position = UDim2.new(1, -66, 0.5, -12), Text = "",
+        AutoButtonColor = false }, row)
+    corner(b, 12)
+    local function paint() b.BackgroundColor3 = S[key] and C.accent or C.off end
+    paint()
+    b.MouseButton1Click:Connect(function()
+        S[key] = not S[key]
+        paint()
+        if onChange then onChange(S[key]) end
+    end)
+end
+
+local function slider(page, label, key, min, max)
+    local row = new("Frame", { Size = UDim2.new(1, -10, 0, 56), BackgroundColor3 = C.row }, page)
+    corner(row)
+    new("TextLabel", { Size = UDim2.new(1, -90, 0, 24), Position = UDim2.fromOffset(10, 4), BackgroundTransparency = 1,
+        Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C.text, Font = Enum.Font.Gotham,
+        TextSize = 14 }, row)
+    local val = new("TextLabel", { Size = UDim2.fromOffset(70, 24), Position = UDim2.new(1, -80, 0, 4),
+        BackgroundTransparency = 1, Text = tostring(S[key]), TextXAlignment = Enum.TextXAlignment.Right,
+        TextColor3 = C.accent, Font = Enum.Font.GothamBold, TextSize = 14 }, row)
+    local bar = new("TextButton", { Size = UDim2.new(1, -20, 0, 12), Position = UDim2.new(0, 10, 0, 36),
+        BackgroundColor3 = C.bar, Text = "", AutoButtonColor = false }, row)
+    corner(bar, 6)
+    local fill = new("Frame", { Size = UDim2.fromScale((S[key] - min) / (max - min), 1), BackgroundColor3 = C.accent,
+        BorderSizePixel = 0 }, bar)
+    corner(fill, 6)
+    local dragging = false
+    local function setX(x)
+        local a = math.clamp((x - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+        local v = math.floor(min + (max - min) * a + 0.5)
+        S[key] = v
+        fill.Size = UDim2.fromScale(a, 1)
+        val.Text = tostring(v)
+    end
+    bind(bar.InputBegan, function(i)
+        if isPress(i) then
+            dragging = true
+            page.ScrollingEnabled = false
+            setX(i.Position.X)
+        end
+    end)
+    bind(UIS.InputChanged, function(i) if dragging and isMove(i) then setX(i.Position.X) end end)
+    bind(UIS.InputEnded, function(i)
+        if dragging and isPress(i) then
+            dragging = false
+            page.ScrollingEnabled = true
+        end
+    end)
+end
+
+local function note(page, text)
+    new("TextLabel", { Size = UDim2.new(1, -10, 0, 34), BackgroundTransparency = 1, Text = text, TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(170, 160, 195),
+        Font = Enum.Font.Gotham, TextSize = 12 }, page)
+end
+
+---------------------------------------------------------------- fly (analogico do jogo, sem criar objetos)
+local flying = false
+local function stopFly()
+    if flying then
+        flying = false
+        local _, hum, root = myParts()
+        if hum then hum.PlatformStand = false end
+        if root then root.AssemblyLinearVelocity = Vector3.zero end
+    end
+end
+local function flyStep()
+    Camera = workspace.CurrentCamera
+    local c, hum, root = myParts()
+    if not S.fly or not c then
+        stopFly()
+        return
+    end
+    flying = true
+    hum.PlatformStand = true
+    local md, look = hum.MoveDirection, Camera.CFrame.LookVector
+    local flat = Vector3.new(look.X, 0, look.Z)
+    local vy = 0
+    if md.Magnitude > 0.01 and flat.Magnitude > 0.01 then
+        vy = look.Y * md:Dot(flat.Unit)
+    end
+    root.AssemblyLinearVelocity = md * S.flySpeed + Vector3.new(0, vy * S.flySpeed, 0)
+    root.AssemblyAngularVelocity = Vector3.zero
+end
+
+---------------------------------------------------------------- noclip
+local savedWalk
+local savedCollide = {}
+local function noclipStep()
+    local c, hum = myParts()
+    if not c then return end
+    if S.noclip then
+        for _, p in ipairs(c:GetDescendants()) do
+            if p:IsA("BasePart") then
+                if savedCollide[p] == nil then savedCollide[p] = p.CanCollide end
+                p.CanCollide = false
+            end
+        end
+        if not savedWalk then savedWalk = hum.WalkSpeed end
+        hum.WalkSpeed = S.noclipSpeed
+    else
+        if savedWalk then
+            hum.WalkSpeed = savedWalk
+            savedWalk = nil
+        end
+        for p, v in pairs(savedCollide) do
+            if p.Parent then p.CanCollide = v end
+        end
+        table.clear(savedCollide)
+    end
+end
+bind(LP.CharacterAdded, function()
+    savedWalk = nil
+    flying = false
+    table.clear(savedCollide)
+end)
+
+---------------------------------------------------------------- ESP (Frames na tela, sem Drawing)
+local esp = {}
+local function mkEsp(plr)
+    if plr == LP or esp[plr] then return end
+    local box = new("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false }, espLayer)
+    new("UIStroke", { Thickness = 1.5, Color = C.accent }, box)
+    local nm = new("TextLabel", { Size = UDim2.fromOffset(220, 16), AnchorPoint = Vector2.new(0.5, 1),
+        BackgroundTransparency = 1, TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0,
+        Font = Enum.Font.GothamBold, TextSize = 13, Visible = false }, espLayer)
+    local ln = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C.accent,
+        BorderSizePixel = 0, Visible = false }, espLayer)
+    esp[plr] = { box = box, nm = nm, ln = ln }
+end
+local function rmEsp(plr)
+    local e = esp[plr]
+    if e then
+        e.box:Destroy()
+        e.nm:Destroy()
+        e.ln:Destroy()
+        esp[plr] = nil
+    end
+end
+local function espStep()
+    Camera = workspace.CurrentCamera
+    local vpS = Camera.ViewportSize
+    for plr, e in pairs(esp) do
+        local show = false
+        local ch = plr.Character
+        local root = ch and ch:FindFirstChild("HumanoidRootPart")
+        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+        if S.esp and root and hum and hum.Health > 0 then
+            local dist = (Camera.CFrame.Position - root.Position).Magnitude
+            if dist <= S.espDist then
+                local top = Camera:WorldToViewportPoint(root.Position + Vector3.new(0, 2.8, 0))
+                local bot = Camera:WorldToViewportPoint(root.Position - Vector3.new(0, 3.2, 0))
+                local h = bot.Y - top.Y
+                if top.Z > 0 and bot.Z > 0 and h > 1 then
+                    show = true
+                    local w = h * 0.55
+                    e.box.Position = UDim2.fromOffset(top.X - w / 2, top.Y)
+                    e.box.Size = UDim2.fromOffset(w, h)
+                    e.nm.Position = UDim2.fromOffset(top.X, top.Y - 2)
+                    e.nm.Text = string.format("%s [%dm]", plr.DisplayName, math.floor(dist))
+                    local a, b = Vector2.new(vpS.X / 2, vpS.Y), Vector2.new(bot.X, bot.Y)
+                    local d = b - a
+                    e.ln.Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+                    e.ln.Size = UDim2.fromOffset(d.Magnitude, 1.5)
+                    e.ln.Rotation = math.deg(math.atan2(d.Y, d.X))
+                end
+            end
+        end
+        e.box.Visible = show and S.espBox
+        e.nm.Visible  = show and S.espName
+        e.ln.Visible  = show and S.espLine
+    end
+end
+
+---------------------------------------------------------------- aimbot
+local rp = RaycastParams.new()
+rp.FilterType = Enum.RaycastFilterType.Exclude
+local function lineClear(head, ch)
+    if not S.aimWall then return true end
+    rp.FilterDescendantsInstances = { LP.Character, ch }
+    local o = Camera.CFrame.Position
+    return workspace:Raycast(o, head.Position - o, rp) == nil
+end
+local function pickTarget()
+    local v = Camera.ViewportSize
+    local center = Vector2.new(v.X / 2, v.Y / 2)
+    local best, bestD = nil, S.aimFov
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LP and not S.ignore[plr.UserId] then
+            local ch = plr.Character
+            local head = ch and ch:FindFirstChild("Head")
+            local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+            if head and hum and hum.Health > 0 then
+                local sp = Camera:WorldToViewportPoint(head.Position)
+                if sp.Z > 0 then
+                    local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                    if d <= bestD and lineClear(head, ch) then best, bestD = head, d end
+                end
+            end
+        end
+    end
+    return best
+end
+local function aimStep()
+    Camera = workspace.CurrentCamera
+    fovRing.Visible = S.aim
+    fovRing.Size = UDim2.fromOffset(S.aimFov * 2, S.aimFov * 2)
+    if not S.aim then return end
+    local head = pickTarget()
+    if head then Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, head.Position) end
+end
+
+---------------------------------------------------------------- puxar
+local function pullStep()
+    local c, _, root = myParts()
+    if not c then return end
+    for uid in pairs(S.pull) do
+        local plr = Players:GetPlayerByUserId(uid)
+        local tr = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if tr then
+            local pos = (root.CFrame * CFrame.new(0, 0, -S.pullDist)).Position
+            tr.CFrame = CFrame.lookAt(pos, Vector3.new(root.Position.X, pos.Y, root.Position.Z))
+            tr.AssemblyLinearVelocity = Vector3.zero
+        end
+    end
+end
+
+---------------------------------------------------------------- montar abas
+local tMove = addTab("Movimento")
+toggle(tMove, "Fly (analogico do jogo)", "fly", function(on) if not on then stopFly() end end)
+slider(tMove, "Velocidade do fly", "flySpeed", 0, 300)
+toggle(tMove, "Noclip", "noclip")
+slider(tMove, "Velocidade do noclip", "noclipSpeed", 0, 150)
+
+local tEsp = addTab("ESP")
+toggle(tEsp, "ESP ligado", "esp")
+toggle(tEsp, "Caixa", "espBox")
+toggle(tEsp, "Linhas", "espLine")
+toggle(tEsp, "Nome + distancia", "espName")
+slider(tEsp, "Distancia maxima", "espDist", 0, 10000)
+
+local tAim = addTab("Aimbot")
+toggle(tAim, "Aimbot (gruda na cabeca)", "aim")
+slider(tAim, "FOV (pixels)", "aimFov", 0, 1000)
+toggle(tAim, "Nao grudar atras de parede", "aimWall")
+note(tAim, "Quem nao deve ser mirado: aba Jogadores, botao 'Sem mira'.")
+
+local tPl = addTab("Jogadores")
+note(tPl, "Puxar = fica na sua frente, em pe e virado pra voce. Sem mira = o aimbot ignora.")
+local rows = {}
+local function flagButton(parent, xOff, tbl, uid, text)
+    local b = new("TextButton", { Size = UDim2.fromOffset(78, 26), Position = UDim2.new(1, xOff, 0.5, -13),
+        Text = text, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = C.text }, parent)
+    corner(b, 6)
+    local function paint() b.BackgroundColor3 = tbl[uid] and C.accent or C.off end
+    paint()
+    b.MouseButton1Click:Connect(function()
+        tbl[uid] = (not tbl[uid]) or nil
+        paint()
+    end)
+end
+local function addRow(plr)
+    if plr == LP or rows[plr] then return end
+    local row = new("Frame", { Size = UDim2.new(1, -10, 0, 42), BackgroundColor3 = C.row }, tPl)
+    corner(row)
+    new("TextLabel", { Size = UDim2.new(1, -180, 1, 0), Position = UDim2.fromOffset(10, 0), BackgroundTransparency = 1,
+        Text = plr.DisplayName .. " (@" .. plr.Name .. ")", TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = C.text, Font = Enum.Font.Gotham, TextSize = 13 }, row)
+    flagButton(row, -168, S.pull, plr.UserId, "Puxar")
+    flagButton(row, -84, S.ignore, plr.UserId, "Sem mira")
+    rows[plr] = row
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+    addRow(p)
+    mkEsp(p)
+end
+bind(Players.PlayerAdded, function(p)
+    addRow(p)
+    mkEsp(p)
+end)
+bind(Players.PlayerRemoving, function(p)
+    if rows[p] then
+        rows[p]:Destroy()
+        rows[p] = nil
+    end
+    S.pull[p.UserId] = nil
+    S.ignore[p.UserId] = nil
+    rmEsp(p)
+end)
+
+selectTab("Movimento")
+
+---------------------------------------------------------------- loops e shutdown
+pcall(function() RunService:UnbindFromRenderStep("WrenchAim") end)
+pcall(function() RunService:UnbindFromRenderStep("WrenchEsp") end)
+RunService:BindToRenderStep("WrenchAim", Enum.RenderPriority.Camera.Value + 1, aimStep)
+RunService:BindToRenderStep("WrenchEsp", Enum.RenderPriority.Camera.Value + 2, espStep)
+bind(RunService.Heartbeat, function()
+    flyStep()
+    pullStep()
+end)
+bind(RunService.Stepped, noclipStep)
+
+local function shutdown()
+    S.fly, S.noclip, S.aim, S.esp = false, false, false, false
+    pcall(function() RunService:UnbindFromRenderStep("WrenchAim") end)
+    pcall(function() RunService:UnbindFromRenderStep("WrenchEsp") end)
+    stopFly()
+    noclipStep()
+    for _, c in ipairs(conns) do c:Disconnect() end
+    table.clear(conns)
+    gui:Destroy()
+end
+btnClose.MouseButton1Click:Connect(shutdown)
+if getgenv then getgenv().WrenchHub = shutdown end
+
+end, debug.traceback)
+if not ok then report(err) end
